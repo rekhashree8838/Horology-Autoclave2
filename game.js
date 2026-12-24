@@ -96,6 +96,10 @@ const state = {
   escapementPhase: 1, // swings -1 / +1 each tick
   escapementCycleCount: 0,
   cycleFlash: 0,
+  level: 1,
+  mode: "playing", // "playing" | "level1_complete" | "win" | "lose"
+  failReason: "",
+  statusMessage: "Keep nodes in 50%–75% SAFE ZONE to sterilize trays",
 };
 
 // Interactive steam valves cycling: 0 = CLOSED, 1 = LOW, 2 = HIGH
@@ -1294,13 +1298,22 @@ function render() {
   drawPressureHUD();
 
   // Subtle title & controls plaque at bottom-center of canvas
+  const sterileCount = SEALED_TRAYS.filter((t) => t.sterilized).length;
+  ctx.fillStyle = "rgba(18, 15, 11, 0.78)";
+  ctx.strokeStyle = THEME.brassMid;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(140, 448, GAME_WIDTH - 280, 34, 6);
+  ctx.fill();
+  ctx.stroke();
+
   ctx.fillStyle = THEME.enamelIvory;
-  ctx.font = "600 13px Georgia, serif";
+  ctx.font = "600 12px monospace";
   ctx.textAlign = "center";
   ctx.fillText(
-    "A/D or ←/→ Move  •  W/↑/Space Jump  •  E or Click Valve to Cycle",
+    `LVL ${state.level}  •  TRAYS: ${sterileCount}/${SEALED_TRAYS.length}  •  A/D Move  W/Space Jump  E/Click Valve  ${state.level === 2 ? "R Mirror  " : ""}X Restart`,
     GAME_WIDTH / 2,
-    468
+    469
   );
 }
 
