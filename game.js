@@ -166,9 +166,36 @@ const AUTOCLAVE_NODES = [
   },
 ];
 
+// Lightweight Web Audio synthesizer (no external assets)
+let audioCtx = null;
+function playTone(freq, duration = 0.08, type = "triangle", gainPeak = 0.08) {
+  if (state.muted) return;
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(gainPeak, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch {
+    // Audio optional if blocked by browser policy
+  }
+}
+
 function cycleValve(valve) {
   valve.level = (valve.level + 1) % 3;
   valve.targetAngle += (Math.PI * 2) / 3;
+  playTone(280 + valve.level * 110, 0.07, "triangle", 0.08);
   // Synchronize feedback when toggled near an escapement beat
   if (state.escapementTimer < 0.35 || state.escapementTimer > 1.65) {
     state.cycleFlash = 1;
