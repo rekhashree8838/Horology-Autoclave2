@@ -100,6 +100,8 @@ const state = {
   mode: "playing", // "playing" | "level1_complete" | "win" | "lose"
   failReason: "",
   statusMessage: "Keep nodes in 50%–75% SAFE ZONE to sterilize trays",
+  muted: false,
+  levelElapsed: 0,
 };
 
 // Interactive steam valves cycling: 0 = CLOSED, 1 = LOW, 2 = HIGH
@@ -1450,6 +1452,8 @@ function handleKeyDown(e) {
     }
   } else if (e.code === "KeyX" && !e.repeat) {
     loadLevel(state.level);
+  } else if (e.code === "KeyM" && !e.repeat) {
+    state.muted = !state.muted;
   }
 }
 
