@@ -106,6 +106,24 @@ const VALVES = [
   { id: "boost", label: "BOOST", x: 480, y: 392, r: 20, level: 0, angle: 0, targetAngle: 0, effect: 0.65 },
 ];
 
+// Rotating mirror panels (Phase 11 — active in Level 2)
+const MIRROR_PANELS = [
+  { id: "mirror1", x: 480, y: 205, halfW: 36, halfH: 7, angleDeg: 0, active: false },
+];
+
+function rotateMirrorPanel(panel) {
+  panel.angleDeg = (panel.angleDeg + 45) % 180;
+}
+
+function getMirrorBounds(panel) {
+  const rad = (panel.angleDeg * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  const rx = panel.halfW * c + panel.halfH * s;
+  const ry = panel.halfW * s + panel.halfH * c;
+  return { x: panel.x - rx, y: panel.y - ry, w: rx * 2, h: ry * 2 };
+}
+
 // Sealed instrument trays (Phase 9)
 let SEALED_TRAYS = [
   { id: "tray1", label: "TRAY I", nodeId: "A", x: 368, y: 317, w: 66, h: 28, progress: 0, sterilized: false },
@@ -1174,12 +1192,42 @@ function drawEscapement() {
   ctx.restore();
 }
 
+// ---------- Mirror Panel System (Phase 11) ----------
+
+function drawMirrorPanels() {
+  for (const m of MIRROR_PANELS) {
+    if (!m.active) continue;
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.rotate((m.angleDeg * Math.PI) / 180);
+
+    // Polished brass frame + reflective sapphire mirror
+    ctx.fillStyle = THEME.brassMid;
+    ctx.strokeStyle = THEME.brassLight;
+    ctx.lineWidth = 2;
+    ctx.fillRect(-m.halfW, -m.halfH, m.halfW * 2, m.halfH * 2);
+    ctx.strokeRect(-m.halfW, -m.halfH, m.halfW * 2, m.halfH * 2);
+
+    ctx.fillStyle = "#9be2ff";
+    ctx.fillRect(-m.halfW + 4, -m.halfH + 2, m.halfW * 2 - 8, 4);
+    ctx.restore();
+
+    ctx.save();
+    ctx.font = "600 9px monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#a8e6ff";
+    ctx.fillText(`MIRROR ${m.angleDeg}° [R]`, m.x, m.y - 22);
+    ctx.restore();
+  }
+}
+
 function render() {
   drawPocketwatchInterior();
   drawSteamPipes();
   drawSteam();
   drawEscapement();
   drawPlatforms();
+  drawMirrorPanels();
   drawAutoclaveNodes();
   drawSealedTrays();
   drawValves();
