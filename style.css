@@ -71,4 +71,9 @@ body {
   display: block;
   border-radius: 8px;
   background-color: var(--bg-panel);
+  outline: none;
+}
+
+#gameCanvas:focus-visible {
+  box-shadow: 0 0 0 3px var(--brass-light);
 }
