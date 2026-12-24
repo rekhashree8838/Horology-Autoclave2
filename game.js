@@ -1368,9 +1368,66 @@ function handleKeyUp(e) {
   }
 }
 
+function loadLevel(levelNum) {
+  state.level = levelNum;
+  state.mode = "playing";
+  state.failReason = "";
+  state.escapementTimer = 0;
+  state.cycleFlash = 0;
+
+  // Reset player position & velocity
+  player.x = 465;
+  player.y = 295;
+  player.vx = 0;
+  player.vy = 0;
+  player.facing = 1;
+  player.onGround = false;
+
+  // Reset valves
+  for (const v of VALVES) {
+    v.level = 0;
+    v.angle = 0;
+    v.targetAngle = 0;
+  }
+
+  // Reset autoclave nodes
+  AUTOCLAVE_NODES[0].pressure = levelNum === 1 ? 38 : 24;
+  AUTOCLAVE_NODES[1].pressure = levelNum === 1 ? 32 : 82;
+  for (const node of AUTOCLAVE_NODES) {
+    node.sterilize = 0;
+    node.sterilized = false;
+  }
+
+  // Reset sealed trays
+  for (const tray of SEALED_TRAYS) {
+    tray.progress = 0;
+    tray.sterilized = false;
+  }
+
+  // Hazards & mirror panels: inactive in Level 1, active in Level 2
+  const isL2 = levelNum === 2;
+  for (const m of MIRROR_PANELS) {
+    m.active = isL2;
+    m.angleDeg = 0;
+  }
+  for (const h of HAZARDS) {
+    h.active = isL2;
+  }
+  HAZARDS[0].x = 260;
+  HAZARDS[0].dir = 1;
+  HAZARDS[1].x = 690;
+  HAZARDS[1].dir = -1;
+
+  state.pressure = (AUTOCLAVE_NODES[0].pressure + AUTOCLAVE_NODES[1].pressure) * 0.5;
+  state.statusMessage = isL2
+    ? "LEVEL 2: Dodge mainspring coils & rotate mirror [R]!"
+    : "LEVEL 1: Cycle valves to sterilize both sealed trays";
+}
+
 function startGame() {
   configureCanvas();
   initSteam();
+  loadLevel(1);
   window.addEventListener("resize", configureCanvas);
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
