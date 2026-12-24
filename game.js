@@ -323,10 +323,17 @@ function updatePlayer(dt) {
 
 function update(dt) {
   state.elapsedTime += dt;
+  if (state.mode !== "playing") {
+    return;
+  }
+
   state.gearAngle += dt * (0.3 + (state.pressure / 100) * 0.6);
 
   // Update player movement & physics
   updatePlayer(dt);
+
+  // Update Level 2 slipping mainspring coil hazards
+  updateHazards(dt);
 
   // Update valve rotation & drive the two-node autoclave pressure system
   const intake = VALVES[0];
@@ -377,6 +384,11 @@ function update(dt) {
     if (!linked) continue;
     tray.progress = linked.sterilize;
     tray.sterilized = linked.sterilized;
+  }
+
+  // Check level completion condition
+  if (SEALED_TRAYS.every((t) => t.sterilized)) {
+    state.mode = state.level === 1 ? "level1_complete" : "win";
   }
 
   // Escapement-pallet cycle mechanism (Phase 10)
