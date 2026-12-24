@@ -391,8 +391,8 @@ function update(dt) {
     state.mode = state.level === 1 ? "level1_complete" : "win";
   }
 
-  // Escapement-pallet cycle mechanism (Phase 10)
-  const beatDuration = 2.0;
+  // Escapement-pallet cycle mechanism (Phase 10 — faster in Level 2)
+  const beatDuration = state.level === 2 ? 1.45 : 2.0;
   state.escapementTimer += dt;
   if (state.escapementTimer >= beatDuration) {
     state.escapementTimer -= beatDuration;
@@ -1354,6 +1354,18 @@ function handleKeyDown(e) {
   } else if (e.code === "KeyE" && !e.repeat) {
     const valve = findNearestValveToPlayer();
     if (valve) cycleValve(valve);
+  } else if (e.code === "KeyR" && !e.repeat && state.level === 2 && state.mode === "playing") {
+    for (const m of MIRROR_PANELS) {
+      if (m.active) rotateMirrorPanel(m);
+    }
+  } else if (e.code === "Enter" && !e.repeat) {
+    if (state.mode === "level1_complete") {
+      loadLevel(2);
+    } else if (state.mode === "win" || state.mode === "lose") {
+      loadLevel(state.level);
+    }
+  } else if (e.code === "KeyX" && !e.repeat) {
+    loadLevel(state.level);
   }
 }
 
