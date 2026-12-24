@@ -1300,6 +1300,56 @@ function drawMirrorPanels() {
   }
 }
 
+function drawStateOverlay() {
+  if (state.mode === "playing") return;
+  ctx.save();
+  ctx.fillStyle = "rgba(10, 8, 6, 0.72)";
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  const boxW = 460;
+  const boxH = 190;
+  const bx = (GAME_WIDTH - boxW) / 2;
+  const by = (GAME_HEIGHT - boxH) / 2;
+
+  ctx.fillStyle = "#1c1813";
+  ctx.strokeStyle = state.mode === "lose" ? "#e05a47" : "#6ee698";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, boxW, boxH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = state.mode === "lose" ? "#ff9e92" : "#8ff0b0";
+  ctx.font = "700 26px Georgia, serif";
+  const title =
+    state.mode === "level1_complete"
+      ? "LEVEL 1 COMPLETE"
+      : state.mode === "win"
+        ? "VICTORY — ALL TRAYS STERILE"
+        : "AUTOCLAVE FAILURE";
+  ctx.fillText(title, GAME_WIDTH / 2, by + 58);
+
+  ctx.fillStyle = THEME.enamelIvory;
+  ctx.font = "14px monospace";
+  const msg =
+    state.mode === "level1_complete"
+      ? "Both sealed trays sterilized within the safe zone."
+      : state.mode === "win"
+        ? "Master horologist! Both levels cleared."
+        : state.failReason || "Critical failure inside the chamber.";
+  ctx.fillText(msg, GAME_WIDTH / 2, by + 102);
+
+  ctx.fillStyle = THEME.brassLight;
+  ctx.font = "600 13px monospace";
+  const prompt =
+    state.mode === "level1_complete"
+      ? "Press [ENTER] or Click to Start Level 2"
+      : "Press [ENTER] / [X] or Click to Restart";
+  ctx.fillText(prompt, GAME_WIDTH / 2, by + 148);
+  ctx.restore();
+}
+
 function render() {
   drawPocketwatchInterior();
   drawSteamPipes();
@@ -1332,6 +1382,8 @@ function render() {
     GAME_WIDTH / 2,
     469
   );
+
+  drawStateOverlay();
 }
 
 function gameLoop(timestamp) {
@@ -1382,6 +1434,14 @@ function handleMouseMove(e) {
 }
 
 function handleMouseDown(e) {
+  if (state.mode === "level1_complete") {
+    loadLevel(2);
+    return;
+  }
+  if (state.mode === "win" || state.mode === "lose") {
+    loadLevel(state.level);
+    return;
+  }
   const pt = getCanvasPoint(e);
   const valve = findValveAt(pt.x, pt.y);
   if (valve) cycleValve(valve);
