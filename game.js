@@ -124,6 +124,12 @@ function getMirrorBounds(panel) {
   return { x: panel.x - rx, y: panel.y - ry, w: rx * 2, h: ry * 2 };
 }
 
+// Slipping mainspring coil hazards (Phase 12 — active in Level 2)
+const HAZARDS = [
+  { id: "coil1", x: 350, y: 404, r: 16, minX: 160, maxX: 430, speed: 120, dir: 1, active: false },
+  { id: "coil2", x: 600, y: 404, r: 16, minX: 525, maxX: 790, speed: 135, dir: -1, active: false },
+];
+
 // Sealed instrument trays (Phase 9)
 let SEALED_TRAYS = [
   { id: "tray1", label: "TRAY I", nodeId: "A", x: 368, y: 317, w: 66, h: 28, progress: 0, sterilized: false },
@@ -1194,6 +1200,58 @@ function drawEscapement() {
 
 // ---------- Mirror Panel System (Phase 11) ----------
 
+function updateHazards(dt) {
+  for (const h of HAZARDS) {
+    if (!h.active) continue;
+    h.x += h.speed * h.dir * dt;
+    if (h.x - h.r <= h.minX) {
+      h.x = h.minX + h.r;
+      h.dir = 1;
+    } else if (h.x + h.r >= h.maxX) {
+      h.x = h.maxX - h.r;
+      h.dir = -1;
+    }
+
+    // Circle-vs-player-AABB collision check
+    const closestX = Math.max(player.x, Math.min(h.x, player.x + player.w));
+    const closestY = Math.max(player.y, Math.min(h.y, player.y + player.h));
+    const dx = h.x - closestX;
+    const dy = h.y - closestY;
+    if (dx * dx + dy * dy < (h.r - 3) * (h.r - 3)) {
+      state.mode = "lose";
+      state.failReason = "Struck by a slipping mainspring coil!";
+    }
+  }
+}
+
+function drawHazards() {
+  for (const h of HAZARDS) {
+    if (!h.active) continue;
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate(state.elapsedTime * 7 * h.dir);
+
+    ctx.strokeStyle = "#e05a47";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let a = 0; a < Math.PI * 5; a += 0.25) {
+      const rr = (a / (Math.PI * 5)) * h.r;
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr;
+      if (a === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255, 160, 140, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawMirrorPanels() {
   for (const m of MIRROR_PANELS) {
     if (!m.active) continue;
@@ -1228,6 +1286,7 @@ function render() {
   drawEscapement();
   drawPlatforms();
   drawMirrorPanels();
+  drawHazards();
   drawAutoclaveNodes();
   drawSealedTrays();
   drawValves();
