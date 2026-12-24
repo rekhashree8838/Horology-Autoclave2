@@ -102,6 +102,12 @@ const VALVES = [
   { id: "boost", label: "BOOST", x: 480, y: 392, r: 20, level: 0, angle: 0, targetAngle: 0, effect: 0.65 },
 ];
 
+// Sealed instrument trays (Phase 9)
+let SEALED_TRAYS = [
+  { id: "tray1", label: "TRAY I", nodeId: "A", x: 368, y: 317, w: 66, h: 28, progress: 0, sterilized: false },
+  { id: "tray2", label: "TRAY II", nodeId: "B", x: 526, y: 317, w: 66, h: 28, progress: 0, sterilized: false },
+];
+
 // Two-node autoclave sterilization chambers connected to the steam valves
 const AUTOCLAVE_NODES = [
   {
@@ -316,18 +322,24 @@ function update(dt) {
   // Average system pressure drives the main gauge & gear speed
   state.pressure = (nodeA.pressure + nodeB.pressure) * 0.5;
 
-  // Advance sterilization progress when a node holds the Target Zone (50%–75%)
+  // Advance sterilization progress on nodes & linked sealed trays when in SAFE ZONE
   for (const node of AUTOCLAVE_NODES) {
     if (node.sterilized) continue;
-    if (node.pressure >= 50 && node.pressure <= 75) {
+    if (node.pressure >= SAFE_PRESSURE_MIN && node.pressure <= SAFE_PRESSURE_MAX) {
       node.sterilize = Math.min(100, node.sterilize + 15 * dt);
       if (node.sterilize >= 100) {
         node.sterilized = true;
       }
-    } else if (node.pressure > 85) {
-      // Over-pressure instability slightly sets back progress
+    } else if (node.pressure > DANGER_PRESSURE_HIGH) {
       node.sterilize = Math.max(0, node.sterilize - 6 * dt);
     }
+  }
+
+  for (const tray of SEALED_TRAYS) {
+    const linked = AUTOCLAVE_NODES.find((n) => n.id === tray.nodeId);
+    if (!linked) continue;
+    tray.progress = linked.sterilize;
+    tray.sterilized = linked.sterilized;
   }
 
   // Update steam particles
@@ -1058,12 +1070,47 @@ function drawAutoclaveNodes() {
   }
 }
 
+// ---------- Sealed Trays (Phase 9) ----------
+
+function drawSealedTrays() {
+  for (const tray of SEALED_TRAYS) {
+    ctx.save();
+    // Brass tray base
+    ctx.fillStyle = tray.sterilized ? "#264734" : "#3a3126";
+    ctx.strokeStyle = tray.sterilized ? "#6ee698" : THEME.brassLight;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(tray.x, tray.y, tray.w, tray.h, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Sealed sapphire dome glass
+    ctx.fillStyle = tray.sterilized ? "rgba(110, 230, 152, 0.28)" : "rgba(110, 195, 235, 0.16)";
+    ctx.fillRect(tray.x + 6, tray.y + 4, tray.w - 12, 12);
+
+    // Progress bar inside tray
+    const bw = tray.w - 12;
+    ctx.fillStyle = "#19140e";
+    ctx.fillRect(tray.x + 6, tray.y + 19, bw, 5);
+    ctx.fillStyle = tray.sterilized ? "#5bd184" : "#67c3e8";
+    ctx.fillRect(tray.x + 6, tray.y + 19, bw * (tray.progress / 100), 5);
+
+    // Label
+    ctx.font = "700 9px monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = tray.sterilized ? "#9ff5bc" : THEME.enamelIvory;
+    ctx.fillText(tray.sterilized ? "SEALED ✓" : tray.label, tray.x + tray.w / 2, tray.y - 5);
+    ctx.restore();
+  }
+}
+
 function render() {
   drawPocketwatchInterior();
   drawSteamPipes();
   drawSteam();
   drawPlatforms();
   drawAutoclaveNodes();
+  drawSealedTrays();
   drawValves();
   drawPlayer();
   drawPressureHUD();
