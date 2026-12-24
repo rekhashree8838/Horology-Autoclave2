@@ -258,8 +258,13 @@ function updatePlayer(dt) {
   }
 
   // --- Horizontal movement & solid AABB collision ---
+  const activeSolids = [...SOLID_OBJECTS];
+  for (const m of MIRROR_PANELS) {
+    if (m.active) activeSolids.push(getMirrorBounds(m));
+  }
+
   player.x += player.vx * dt;
-  for (const obj of SOLID_OBJECTS) {
+  for (const obj of activeSolids) {
     if (aabbOverlap(player, obj)) {
       if (player.vx > 0) {
         player.x = obj.x - player.w;
@@ -281,7 +286,7 @@ function updatePlayer(dt) {
   player.y += player.vy * dt;
   player.onGround = false;
 
-  for (const obj of SOLID_OBJECTS) {
+  for (const obj of activeSolids) {
     if (aabbOverlap(player, obj)) {
       if (player.vy > 0) {
         // Landing on top surface (ground detection)
