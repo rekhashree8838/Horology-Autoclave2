@@ -92,6 +92,10 @@ const state = {
   steamParticles: [],
   pressure: 35, // 0..100 autoclave pressure
   hoveredValveId: null,
+  escapementTimer: 0,
+  escapementPhase: 1, // swings -1 / +1 each tick
+  escapementCycleCount: 0,
+  cycleFlash: 0,
 };
 
 // Interactive steam valves cycling: 0 = CLOSED, 1 = LOW, 2 = HIGH
@@ -137,6 +141,11 @@ const AUTOCLAVE_NODES = [
 function cycleValve(valve) {
   valve.level = (valve.level + 1) % 3;
   valve.targetAngle += (Math.PI * 2) / 3;
+  // Synchronize feedback when toggled near an escapement beat
+  if (state.escapementTimer < 0.35 || state.escapementTimer > 1.65) {
+    state.cycleFlash = 1;
+    state.escapementCycleCount += 1;
+  }
 }
 
 function getCanvasPoint(event) {
@@ -341,6 +350,25 @@ function update(dt) {
     tray.progress = linked.sterilize;
     tray.sterilized = linked.sterilized;
   }
+
+  // Escapement-pallet cycle mechanism (Phase 10)
+  const beatDuration = 2.0;
+  state.escapementTimer += dt;
+  if (state.escapementTimer >= beatDuration) {
+    state.escapementTimer -= beatDuration;
+    state.escapementPhase *= -1;
+    state.escapementCycleCount += 1;
+    if (state.pressure >= SAFE_PRESSURE_MIN && state.pressure <= SAFE_PRESSURE_MAX) {
+      state.cycleFlash = 0.85;
+      for (const node of AUTOCLAVE_NODES) {
+        if (!node.sterilized && node.pressure >= SAFE_PRESSURE_MIN && node.pressure <= SAFE_PRESSURE_MAX) {
+          node.sterilize = Math.min(100, node.sterilize + 3);
+          if (node.sterilize >= 100) node.sterilized = true;
+        }
+      }
+    }
+  }
+  state.cycleFlash = Math.max(0, state.cycleFlash - dt * 2.2);
 
   // Update steam particles
   for (const p of state.steamParticles) {
@@ -1104,10 +1132,53 @@ function drawSealedTrays() {
   }
 }
 
+// ---------- Escapement-Pallet Mechanism (Phase 10) ----------
+
+function drawEscapement() {
+  const cx = GAME_WIDTH / 2;
+  const cy = 128;
+  const swing = state.escapementPhase * 0.28;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  if (state.cycleFlash > 0) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 32, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(110, 230, 152, ${(state.cycleFlash * 0.35).toFixed(3)})`;
+    ctx.fill();
+  }
+
+  ctx.rotate(swing);
+  ctx.strokeStyle = THEME.brassLight;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-28, 0);
+  ctx.lineTo(28, 0);
+  ctx.stroke();
+
+  // Pallet stones
+  ctx.fillStyle = state.cycleFlash > 0.2 ? "#6ee698" : "#c94b3b";
+  ctx.beginPath();
+  ctx.arc(-28, 0, 5, 0, Math.PI * 2);
+  ctx.arc(28, 0, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, 6, 0, Math.PI * 2);
+  ctx.fillStyle = THEME.brassMid;
+  ctx.fill();
+  ctx.strokeStyle = THEME.enamelIvory;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function render() {
   drawPocketwatchInterior();
   drawSteamPipes();
   drawSteam();
+  drawEscapement();
   drawPlatforms();
   drawAutoclaveNodes();
   drawSealedTrays();
