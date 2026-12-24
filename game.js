@@ -360,6 +360,7 @@ function update(dt) {
   if (state.mode !== "playing") {
     return;
   }
+  state.levelElapsed += dt;
 
   state.gearAngle += dt * (0.3 + (state.pressure / 100) * 0.6);
 
@@ -1363,9 +1364,9 @@ function drawStateOverlay() {
   ctx.font = "14px monospace";
   const msg =
     state.mode === "level1_complete"
-      ? "Both sealed trays sterilized within the safe zone."
+      ? `Both trays sterilized in ${state.levelElapsed.toFixed(1)}s!`
       : state.mode === "win"
-        ? "Master horologist! Both levels cleared."
+        ? `Master horologist! Cleared in ${state.levelElapsed.toFixed(1)}s.`
         : state.failReason || "Critical failure inside the chamber.";
   ctx.fillText(msg, GAME_WIDTH / 2, by + 102);
 
@@ -1494,6 +1495,7 @@ function loadLevel(levelNum) {
   state.failReason = "";
   state.escapementTimer = 0;
   state.cycleFlash = 0;
+  state.levelElapsed = 0;
 
   // Reset player position & velocity
   player.x = 465;
