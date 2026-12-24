@@ -52,6 +52,12 @@ const WALLS = [
 
 const SOLID_OBJECTS = [...PLATFORMS, ...WALLS];
 
+// Pressure safety thresholds (Phase 8)
+const SAFE_PRESSURE_MIN = 50;
+const SAFE_PRESSURE_MAX = 75;
+const DANGER_PRESSURE_LOW = 20;
+const DANGER_PRESSURE_HIGH = 85;
+
 // Physics constants
 const GRAVITY = 1350;
 const MOVE_SPEED = 260;
@@ -769,39 +775,74 @@ function drawValves() {
 }
 
 function drawPressureHUD() {
-  const barW = 220;
+  const barW = 260;
   const barH = 14;
   const x = (GAME_WIDTH - barW) / 2;
   const y = 66;
   const pct = state.pressure / 100;
-  const inGreen = state.pressure >= 50 && state.pressure <= 75;
-  const tooHigh = state.pressure > 75;
-  const status = tooHigh ? "HIGH" : inGreen ? "NOMINAL" : "LOW";
-  const fillColor = tooHigh ? "#c94b3b" : inGreen ? "#489965" : "#d9a241";
+  const inSafe = state.pressure >= SAFE_PRESSURE_MIN && state.pressure <= SAFE_PRESSURE_MAX;
+  const tooHigh = state.pressure > SAFE_PRESSURE_MAX;
+  const dangerHigh = state.pressure >= DANGER_PRESSURE_HIGH;
+  const dangerLow = state.pressure <= DANGER_PRESSURE_LOW;
+  const isUnsafe = dangerHigh || dangerLow;
+  const pulse = 0.55 + 0.45 * Math.sin(state.elapsedTime * 8);
+
+  const status = dangerHigh
+    ? "⚠ DANGER: OVER-PRESSURE"
+    : dangerLow
+      ? "⚠ WARNING: LOW PRESSURE"
+      : tooHigh
+        ? "HIGH"
+        : inSafe
+          ? "SAFE ZONE"
+          : "BUILDING";
+  const fillColor = tooHigh ? "#c94b3b" : inSafe ? "#489965" : "#d9a241";
 
   ctx.save();
-  ctx.fillStyle = "rgba(18, 15, 11, 0.78)";
-  ctx.strokeStyle = THEME.brassMid;
-  ctx.lineWidth = 1.5;
+
+  // Subtle screen warning vignette when pressure is unsafe
+  if (isUnsafe) {
+    ctx.strokeStyle = dangerHigh
+      ? `rgba(220, 68, 55, ${(0.55 * pulse).toFixed(3)})`
+      : `rgba(224, 169, 62, ${(0.45 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, GAME_WIDTH - 10, GAME_HEIGHT - 10);
+  }
+
+  ctx.fillStyle = "rgba(18, 15, 11, 0.82)";
+  ctx.strokeStyle = isUnsafe ? "#e05a47" : THEME.brassMid;
+  ctx.lineWidth = isUnsafe ? 2 : 1.5;
   ctx.beginPath();
-  ctx.roundRect(x - 12, y - 20, barW + 24, 42, 6);
+  ctx.roundRect(x - 14, y - 22, barW + 28, 46, 6);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = THEME.enamelIvory;
+  ctx.fillStyle = isUnsafe ? "#ff9e92" : THEME.enamelIvory;
   ctx.font = "600 11px monospace";
   ctx.textAlign = "center";
-  ctx.fillText(`PRESSURE: ${Math.round(state.pressure)}%  (${status})`, GAME_WIDTH / 2, y - 5);
+  ctx.fillText(`PRESSURE: ${Math.round(state.pressure)}%  •  ${status}`, GAME_WIDTH / 2, y - 6);
 
   ctx.fillStyle = "#2b241c";
   ctx.fillRect(x, y, barW, barH);
 
-  // Target green zone markers (50% - 75%)
-  ctx.fillStyle = "rgba(72, 153, 101, 0.28)";
-  ctx.fillRect(x + barW * 0.5, y, barW * 0.25, barH);
+  // Target safe zone band (SAFE_PRESSURE_MIN .. SAFE_PRESSURE_MAX)
+  const minX = x + barW * (SAFE_PRESSURE_MIN / 100);
+  const maxX = x + barW * (SAFE_PRESSURE_MAX / 100);
+  ctx.fillStyle = "rgba(72, 153, 101, 0.3)";
+  ctx.fillRect(minX, y, maxX - minX, barH);
 
   ctx.fillStyle = fillColor;
   ctx.fillRect(x, y, barW * pct, barH);
+
+  // Min / max safe threshold ticks
+  ctx.strokeStyle = "#8ff0b0";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(minX, y - 2);
+  ctx.lineTo(minX, y + barH + 2);
+  ctx.moveTo(maxX, y - 2);
+  ctx.lineTo(maxX, y + barH + 2);
+  ctx.stroke();
 
   ctx.strokeStyle = THEME.brassLight;
   ctx.lineWidth = 1;
