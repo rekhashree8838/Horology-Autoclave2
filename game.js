@@ -96,6 +96,32 @@ const VALVES = [
   { id: "boost", label: "BOOST", x: 480, y: 392, r: 20, level: 0, angle: 0, targetAngle: 0, effect: 0.65 },
 ];
 
+// Two-node autoclave sterilization chambers connected to the steam valves
+const AUTOCLAVE_NODES = [
+  {
+    id: "A",
+    label: "NODE A",
+    x: 272,
+    y: 226,
+    w: 72,
+    h: 49,
+    pressure: 35,
+    sterilize: 0, // 0..100%
+    sterilized: false,
+  },
+  {
+    id: "B",
+    label: "NODE B",
+    x: 616,
+    y: 226,
+    w: 72,
+    h: 49,
+    pressure: 30,
+    sterilize: 0, // 0..100%
+    sterilized: false,
+  },
+];
+
 function cycleValve(valve) {
   valve.level = (valve.level + 1) % 3;
   valve.targetAngle += (Math.PI * 2) / 3;
@@ -253,14 +279,50 @@ function update(dt) {
   // Update player movement & physics
   updatePlayer(dt);
 
-  // Update valve rotation & calculate net pressure change
-  let netRate = -1.5; // Gentle natural cooling bleed
+  // Update valve rotation & drive the two-node autoclave pressure system
+  const intake = VALVES[0];
+  const vent = VALVES[1];
+  const boost = VALVES[2];
   for (const v of VALVES) {
     v.angle += (v.targetAngle - v.angle) * Math.min(1, dt * 10);
-    if (v.level === 1) netRate += v.effect * 11;
-    if (v.level === 2) netRate += v.effect * 24;
   }
-  state.pressure = Math.max(0, Math.min(100, state.pressure + netRate * dt));
+
+  const nodeA = AUTOCLAVE_NODES[0];
+  const nodeB = AUTOCLAVE_NODES[1];
+
+  const intakeFlow = intake.level === 1 ? 14 : intake.level === 2 ? 28 : 0;
+  const ventFlow = vent.level === 1 ? 14 : vent.level === 2 ? 28 : 0;
+  const boostFlow = boost.level === 1 ? 9 : boost.level === 2 ? 18 : 0;
+
+  // Shared manifold equalization between Node A and Node B
+  const eqFlow = (nodeA.pressure - nodeB.pressure) * 0.25;
+
+  // Natural cooling bleed
+  const bleed = 1.6;
+
+  // Accumulate & release pressure per node
+  const rateA = intakeFlow + boostFlow - ventFlow * 0.35 - eqFlow - bleed;
+  const rateB = intakeFlow * 0.35 + boostFlow - ventFlow + eqFlow - bleed;
+
+  nodeA.pressure = Math.max(0, Math.min(100, nodeA.pressure + rateA * dt));
+  nodeB.pressure = Math.max(0, Math.min(100, nodeB.pressure + rateB * dt));
+
+  // Average system pressure drives the main gauge & gear speed
+  state.pressure = (nodeA.pressure + nodeB.pressure) * 0.5;
+
+  // Advance sterilization progress when a node holds the Target Zone (50%–75%)
+  for (const node of AUTOCLAVE_NODES) {
+    if (node.sterilized) continue;
+    if (node.pressure >= 50 && node.pressure <= 75) {
+      node.sterilize = Math.min(100, node.sterilize + 15 * dt);
+      if (node.sterilize >= 100) {
+        node.sterilized = true;
+      }
+    } else if (node.pressure > 85) {
+      // Over-pressure instability slightly sets back progress
+      node.sterilize = Math.max(0, node.sterilize - 6 * dt);
+    }
+  }
 
   // Update steam particles
   for (const p of state.steamParticles) {
@@ -857,11 +919,110 @@ function drawSteam() {
 
 // ---------- Main Render Loop ----------
 
+function drawAutoclaveNodes() {
+  // Visual conduit lines linking valves -> autoclave nodes -> central manifold
+  ctx.save();
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+
+  // Intake -> Node A conduit
+  ctx.strokeStyle = VALVES[0].level > 0 ? "#e0a93e" : THEME.copperDark;
+  ctx.beginPath();
+  ctx.moveTo(227, 246);
+  ctx.lineTo(272, 246);
+  ctx.stroke();
+
+  // Node B -> Vent conduit
+  ctx.strokeStyle = VALVES[1].level > 0 ? "#4f9fd6" : THEME.copperDark;
+  ctx.beginPath();
+  ctx.moveTo(688, 246);
+  ctx.lineTo(733, 246);
+  ctx.stroke();
+
+  // Node A & B dashed feed lines down to central manifold
+  ctx.strokeStyle = VALVES[2].level > 0 ? "#d97c3f" : "rgba(156, 86, 44, 0.5)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(308, 275);
+  ctx.lineTo(308, 392);
+  ctx.lineTo(460, 392);
+  ctx.moveTo(652, 275);
+  ctx.lineTo(652, 392);
+  ctx.lineTo(500, 392);
+  ctx.stroke();
+  ctx.restore();
+
+  // Draw each autoclave node chamber
+  for (const node of AUTOCLAVE_NODES) {
+    const inGreen = node.pressure >= 50 && node.pressure <= 75;
+    const tooHigh = node.pressure > 75;
+    const pColor = tooHigh ? "#c94b3b" : inGreen ? "#489965" : "#d9a241";
+
+    ctx.save();
+
+    // Brass chamber housing
+    ctx.fillStyle = THEME.steelDark;
+    ctx.strokeStyle = node.sterilized ? "#5bd184" : THEME.brassLight;
+    ctx.lineWidth = node.sterilized ? 2.5 : 2;
+    ctx.beginPath();
+    ctx.roundRect(node.x, node.y, node.w, node.h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner glass sight window
+    ctx.fillStyle = node.sterilized
+      ? "rgba(72, 153, 101, 0.35)"
+      : inGreen
+        ? "rgba(72, 153, 101, 0.2)"
+        : tooHigh
+          ? "rgba(201, 75, 59, 0.28)"
+          : "rgba(240, 208, 138, 0.08)";
+    ctx.fillRect(node.x + 8, node.y + 8, node.w - 16, 18);
+
+    // Pressure fill bar inside node
+    const barX = node.x + 8;
+    const barY = node.y + 30;
+    const barW = node.w - 16;
+    ctx.fillStyle = "#1b1611";
+    ctx.fillRect(barX, barY, barW, 6);
+    ctx.fillStyle = pColor;
+    ctx.fillRect(barX, barY, barW * (node.pressure / 100), 6);
+
+    // Sterilization progress bar underneath
+    ctx.fillStyle = "#1b1611";
+    ctx.fillRect(barX, barY + 9, barW, 4);
+    ctx.fillStyle = node.sterilized ? "#5bd184" : "#67c3e8";
+    ctx.fillRect(barX, barY + 9, barW * (node.sterilize / 100), 4);
+
+    // Node label & readout above
+    ctx.font = "600 10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = THEME.enamelIvory;
+    ctx.fillText(
+      `${node.label}: ${Math.round(node.pressure)}%`,
+      node.x + node.w / 2,
+      node.y - 6
+    );
+
+    // Status text inside window
+    ctx.font = "700 9px monospace";
+    ctx.fillStyle = node.sterilized ? "#7df0a5" : THEME.enamelIvory;
+    ctx.fillText(
+      node.sterilized ? "STERILE" : `${Math.round(node.sterilize)}%`,
+      node.x + node.w / 2,
+      node.y + 20
+    );
+
+    ctx.restore();
+  }
+}
+
 function render() {
   drawPocketwatchInterior();
   drawSteamPipes();
   drawSteam();
   drawPlatforms();
+  drawAutoclaveNodes();
   drawValves();
   drawPlayer();
   drawPressureHUD();
